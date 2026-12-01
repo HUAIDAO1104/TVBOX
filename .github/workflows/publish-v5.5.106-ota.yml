@@ -45,16 +45,43 @@ jobs:
           test "$(git rev-parse HEAD:app)" = "$app_tree"
           git rev-parse HEAD > source-commit.txt
 
+      - name: Recover the tested and signed packages from the original build
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo_api="repos/$GITHUB_REPOSITORY"
+          source=21c57a4b23fc204ec4890a70a4acd10a7b60296e
+          git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/publish-v5.5.106-ota.yml'
+          echo "$source" > source-commit.txt
+          if ! gh api "$repo_api/actions/artifacts/15468516740" --jq '.expired' | grep -Fx false; then
+            exit 0
+          fi
+          archive="$RUNNER_TEMP/signed-update.zip"
+          gh api "$repo_api/actions/artifacts/15468516740/zip" > "$archive"
+          echo "0a6fa9289643fd64344dae85e02015a7bafb44c27c8fadc10055cead2e465d1e  $archive" | sha256sum --check
+          gh api "$repo_api/actions/artifacts/15467044872/zip" > "$RUNNER_TEMP/evidence.zip"
+          echo "f225bbe62de2cbd3257506fd8c591338bed169d31603b85eb6177522ee57f4e4  $RUNNER_TEMP/evidence.zip" | sha256sum --check
+          test "$(unzip -p "$RUNNER_TEMP/evidence.zip" source-commit.txt)" = "$source"
+          unzip -q "$archive" -d dist
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          echo "reused=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v4
+        if: steps.verified.outputs.reused != 'true'
         with:
           distribution: temurin
           java-version: '21'
       - uses: actions/setup-python@v5
+        if: steps.verified.outputs.reused != 'true'
         with:
           python-version: '3.10'
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.verified.outputs.reused != 'true'
 
       - name: Prepare Android build tools
+        if: steps.verified.outputs.reused != 'true'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
           # Use the JDK selected above; preserve the project's IDE-specific criteria.
@@ -94,6 +121,7 @@ jobs:
           GRADLE
 
       - name: Fetch verified Android Python wheels
+        if: steps.verified.outputs.reused != 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/android-python-wheels"
           cd "$RUNNER_TEMP/android-python-wheels"
@@ -119,6 +147,7 @@ jobs:
           sha256sum --check SHA256SUMS
 
       - name: Restore existing release signing key
+        if: steps.verified.outputs.reused != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -137,6 +166,7 @@ jobs:
           echo "b8ed9c579e8671d24f6d4d18b296528ca655c627fa437f57a217450c0b548aa7  $RUNNER_TEMP/signing-public.der" | sha256sum --check
 
       - name: Install Ubuntu's FFmpeg for integration tests
+        if: steps.verified.outputs.reused != 'true'
         run: |
           set -euo pipefail
           if [ ! -x /usr/bin/ffmpeg ]; then
@@ -150,6 +180,7 @@ jobs:
           /usr/bin/ffmpeg -version
 
       - name: Fetch the pinned Android 35 Robolectric runtime
+        if: steps.verified.outputs.reused != 'true'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/robolectric-sdk"
@@ -165,6 +196,7 @@ jobs:
           echo "06c4c8602d6db7486266a982bc55834ed6dfebd62a0b88daca204139ecf142cb  $jar" | sha256sum --check
 
       - name: Verify mobile regression suite
+        if: steps.verified.outputs.reused != 'true'
         env:
           CAST_FFMPEG: /usr/bin/ffmpeg
         run: |
@@ -182,12 +214,14 @@ jobs:
           TESTS
 
       - name: Enable hardware virtualization for Android tests
+        if: steps.verified.outputs.reused != 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Verify offline playback and seeking on Android
+        if: steps.verified.outputs.reused != 'true'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -201,6 +235,7 @@ jobs:
             bash gradlew --no-daemon --max-workers=2 -I "$RUNNER_TEMP/mobile-upgrade.init.gradle" :app:connectedMobileArm64_v8aDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.fongmi.android.tv.offline.OfflineDownloadTest,com.fongmi.android.tv.offline.MobileExperienceTest
 
       - name: Check Android device test results
+        if: steps.verified.outputs.reused != 'true'
         run: |
           python3 - <<'TESTS'
           from pathlib import Path
@@ -212,12 +247,14 @@ jobs:
           TESTS
 
       - name: Build both original signed phone APKs
+        if: steps.verified.outputs.reused != 'true'
         run: |
           bash gradlew --no-daemon --max-workers=2 -I "$RUNNER_TEMP/mobile-upgrade.init.gradle" \
             :app:assembleMobileArm64_v8aRelease :app:assembleMobileArmeabi_v7aRelease
           bash gradlew --no-daemon --max-workers=2 -I "$RUNNER_TEMP/mobile-upgrade.init.gradle" -PandroidApiCheck :app:lintMobileArm64_v8aRelease
 
       - name: Verify both original phone upgrade packages
+        if: steps.verified.outputs.reused != 'true'
         run: |
           set -euo pipefail
           APKSIGNER="$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner"
@@ -243,6 +280,7 @@ jobs:
           done
 
       - name: Generate the mobile update manifest
+        if: steps.verified.outputs.reused != 'true'
         run: |
           python3 scripts/generate_update_manifest.py \
             --repo "$GITHUB_REPOSITORY" --version-code 657 --version-name 5.5.106 --tag v5.5.106 \
@@ -260,7 +298,7 @@ jobs:
           printf '\nSource: %s\n' "$(cat source-commit.txt)" >> "$RUNNER_TEMP/release-notes.md"
 
       - name: Upload verification records
-        if: always()
+        if: always() && steps.verified.outputs.reused != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TVBOX-v5.5.106-OTA-verification
@@ -275,6 +313,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Preserve verified original packages before publishing
+        if: steps.verified.outputs.reused != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TVBOX-v5.5.106-signed-update
@@ -291,20 +330,28 @@ jobs:
           # Re-running an interrupted upload can resume its draft. Never alter a public version.
           repo_api="repos/$GITHUB_REPOSITORY"
           gh api "$repo_api/releases/latest" --jq '.tag_name' | grep -Fx v5.5.105
-          release_id="$(gh api --paginate "$repo_api/releases?per_page=100" --jq '.[] | select(.tag_name == "v5.5.106" and .draft == true) | .id')"
-          if [ -z "$release_id" ]; then
-            if gh release view v5.5.106 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo 'This version already exists.' >&2
-              exit 1
-            fi
-            gh release create v5.5.106 --repo "$GITHUB_REPOSITORY" --draft \
-              --target "$(cat source-commit.txt)" --title 'v5.5.106 · 手机版播放器、弹幕与字幕设置' \
-              --notes-file "$RUNNER_TEMP/release-notes.md"
-            release_id="$(gh api "$repo_api/releases" --jq '.[] | select(.tag_name == "v5.5.106" and .draft == true) | .id')"
+          title='v5.5.106 · 手机版播放器、弹幕与字幕设置'
+          source="$(cat source-commit.txt)"
+          gh api --paginate "$repo_api/releases?per_page=100" --slurp > "$RUNNER_TEMP/releases.json"
+          release_id="$(jq -er --arg title "$title" --arg sha "$source" '[.[][] | select(.draft and .tag_name == "v5.5.106" and .name == $title and .target_commitish == $sha)] | if length > 1 then error("ambiguous release draft") elif length == 1 then .[0].id else "new" end' "$RUNNER_TEMP/releases.json")"
+          if [ "$release_id" = new ]; then
+            test "$(jq '[.[][] | select(.tag_name == "v5.5.106")] | length' "$RUNNER_TEMP/releases.json")" = 0
+            notes="$(jq -r '.releaseNotes' dist/latest.json)"
+            release_id="$(gh api --method POST "$repo_api/releases" -f tag_name=v5.5.106 -f target_commitish="$source" -f name="$title" -f body="$notes" -F draft=true --jq '.id')"
           fi
-          test "$(gh api "$repo_api/releases/$release_id" --jq '.target_commitish')" = "$(cat source-commit.txt)"
-          gh release upload v5.5.106 dist/*.apk dist/latest.json dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
-          test -n "$release_id"
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          gh api "$repo_api/releases/$release_id" > "$RUNNER_TEMP/draft.json"
+          jq -e --arg sha "$source" '.draft and .target_commitish == $sha and .tag_name == "v5.5.106"' "$RUNNER_TEMP/draft.json"
+          for path in dist/*.apk dist/latest.json dist/SHA256SUMS.txt; do
+            name="$(basename "$path")"
+            existing="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest' "$RUNNER_TEMP/draft.json")"
+            if [ -n "$existing" ]; then
+              test "$existing" = "sha256:$(sha256sum "$path" | cut -d' ' -f1)"
+              continue
+            fi
+            curl --fail-with-body --silent --show-error -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$path" "https://uploads.github.com/$repo_api/releases/$release_id/assets?name=$name" -o "$RUNNER_TEMP/upload.json"
+            jq -e --arg name "$name" '.name == $name and .state == "uploaded"' "$RUNNER_TEMP/upload.json"
+          done
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/staged-release.json"
           python3 - <<'VERIFY'
           import hashlib, json, os
