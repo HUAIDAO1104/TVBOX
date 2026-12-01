@@ -16,6 +16,7 @@ public abstract class MobileSheetDialog extends BaseBottomSheetDialog {
     protected float heightFraction() { return getResources().getConfiguration().screenHeightDp < 480 ? 0.96f : 0.86f; }
 
     @Override protected void setBehavior(BottomSheetDialog dialog) {
+        if (!isAdded() || getDialog() != dialog || getView() == null) return;
         super.setBehavior(dialog);
         FrameLayout sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
         if (sheet == null) return;

@@ -34,10 +34,18 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="12dp"
-        android:stepSize="1000"
+        android:stepSize="500"
         android:valueFrom="-300000"
         android:valueTo="300000"
         app:tickVisible="false" />
+    <com.google.android.flexbox.FlexboxLayout
+        android:id="@+id/preciseOffset" android:paddingHorizontal="16dp" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:visibility="gone" app:flexWrap="wrap">
+        <com.google.android.material.button.MaterialButton android:id="@+id/offsetEarlier" style="@style/Mobile.Action" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:text="提前 0.5 秒" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/offsetLater" style="@style/Mobile.Action" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:text="延后 0.5 秒" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/offsetZero" style="@style/Mobile.Action" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:text="归零" />
+    </com.google.android.flexbox.FlexboxLayout>
+
 
     <androidx.appcompat.widget.LinearLayoutCompat
         android:layout_width="match_parent"
@@ -107,4 +115,10 @@
         android:valueTo="10000"
         app:tickVisible="false" />
 
+    <LinearLayout android:id="@+id/mobileExtras" android:paddingHorizontal="24dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="滚动速度倍率" android:textColor="@color/mobile_text" android:textSize="15sp" />
+        <TextView android:id="@+id/scrollSpeedValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/mobile_muted" android:textSize="13sp" />
+        <com.google.android.material.slider.Slider android:id="@+id/scrollSpeedSlider" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:valueFrom="0.25" android:valueTo="3" android:stepSize="0.25" android:contentDescription="滚动速度倍率" app:tickVisible="false" />
+    </LinearLayout>
 </androidx.appcompat.widget.LinearLayoutCompat>

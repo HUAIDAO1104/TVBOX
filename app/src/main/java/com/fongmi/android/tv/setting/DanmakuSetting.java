@@ -356,8 +356,75 @@ public class DanmakuSetting {
         return value == null || value.trim().isEmpty();
     }
 
+    public static float getBaseTextSize() {
+        return clamp(Prefers.getFloat("danmaku_base_text_size", DanmakuConfig.DEFAULT.textSizeSp), 8f, 36f);
+    }
+
+    public static void putBaseTextSize(float value) {
+        Prefers.put("danmaku_base_text_size", clamp(value, 8f, 36f));
+    }
+
+    public static float getShadowRadius() {
+        return clamp(Prefers.getFloat("danmaku_shadow_radius", DanmakuConfig.DEFAULT.shadowRadiusMultiplier), 0f, 1f);
+    }
+
+    public static void putShadowRadius(float value) {
+        Prefers.put("danmaku_shadow_radius", clamp(value, 0f, 1f));
+    }
+
+    public static float getScrollSpeed() {
+        return clamp(Prefers.getFloat("danmaku_scroll_speed", DanmakuConfig.DEFAULT.scrollSpeedFactor), 0.25f, 3f);
+    }
+
+    public static void putScrollSpeed(float value) {
+        Prefers.put("danmaku_scroll_speed", clamp(value, 0.25f, 3f));
+    }
+
+    public static int getFontFamily() {
+        return clamp(Prefers.getInt("danmaku_font_family", 0), 0, 2);
+    }
+
+    public static void putFontFamily(int family) {
+        Prefers.put("danmaku_font_family", clamp(family, 0, 2));
+    }
+
+    public static boolean allowScrollOverlap() {
+        return Prefers.getBoolean("danmaku_overlap_scroll", DanmakuConfig.DEFAULT.allowScrollOverlap);
+    }
+
+    public static void putScrollOverlap(boolean allow) {
+        Prefers.put("danmaku_overlap_scroll", allow);
+    }
+
+    public static boolean allowTopOverlap() {
+        return Prefers.getBoolean("danmaku_overlap_top", DanmakuConfig.DEFAULT.allowTopOverlap);
+    }
+
+    public static void putTopOverlap(boolean allow) {
+        Prefers.put("danmaku_overlap_top", allow);
+    }
+
+    public static boolean allowBottomOverlap() {
+        return Prefers.getBoolean("danmaku_overlap_bottom", DanmakuConfig.DEFAULT.allowBottomOverlap);
+    }
+
+    public static void putBottomOverlap(boolean allow) {
+        Prefers.put("danmaku_overlap_bottom", allow);
+    }
+
+    public static boolean allowReverseOverlap() {
+        return Prefers.getBoolean("danmaku_overlap_reverse", DanmakuConfig.DEFAULT.allowReverseOverlap);
+    }
+
+    public static void putReverseOverlap(boolean allow) {
+        Prefers.put("danmaku_overlap_reverse", allow);
+    }
+
     public static void resetAppearance() {
         DanmakuConfig config = DanmakuConfig.DEFAULT;
+        putBaseTextSize(config.textSizeSp);
+        putFontFamily(0);
+        putShadowRadius(config.shadowRadiusMultiplier);
         putTextScale(config.textScale);
         putTransparency(config.transparency);
         putTextBold(config.textBold);
@@ -372,6 +439,7 @@ public class DanmakuSetting {
 
     public static void resetTiming() {
         DanmakuConfig config = DanmakuConfig.DEFAULT;
+        putScrollSpeed(config.scrollSpeedFactor);
         putDurationMs(config.durationMs);
         putFixedDurationMs(config.fixedDurationMs);
         putTimeOffsetMs(config.timeOffsetMs);
@@ -379,6 +447,10 @@ public class DanmakuSetting {
 
     public static void resetDensity() {
         DanmakuConfig config = DanmakuConfig.DEFAULT;
+        putScrollOverlap(config.allowScrollOverlap);
+        putTopOverlap(config.allowTopOverlap);
+        putBottomOverlap(config.allowBottomOverlap);
+        putReverseOverlap(config.allowReverseOverlap);
         putMaxOnScreen(config.maxOnScreen);
         putScrollAreaRatio(config.scrollAreaRatio);
         putScrollGapRatio(config.scrollGapRatio);
@@ -405,6 +477,18 @@ public class DanmakuSetting {
 
     static DanmakuConfig getConfig(int sdkInt) {
         return new DanmakuConfig.Builder()
+                .setTextSizeSp(getBaseTextSize())
+                .setTypeface(switch (getFontFamily()) {
+                    case 1 -> android.graphics.Typeface.SERIF;
+                    case 2 -> android.graphics.Typeface.MONOSPACE;
+                    default -> null;
+                })
+                .setShadowRadiusMultiplier(getShadowRadius())
+                .setScrollSpeedFactor(getScrollSpeed())
+                .setAllowScrollOverlap(allowScrollOverlap())
+                .setAllowTopOverlap(allowTopOverlap())
+                .setAllowBottomOverlap(allowBottomOverlap())
+                .setAllowReverseOverlap(allowReverseOverlap())
                 .setTextScale(DanmakuPlaybackTuning.textScale(getTextScale(), sdkInt))
                 .setTransparency(getTransparency())
                 .setTextBold(isTextBold())

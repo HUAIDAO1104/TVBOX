@@ -6,6 +6,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -112,6 +113,10 @@ public final class TrackDialog extends BaseBottomSheetDialog implements TrackAda
     }
 
     private void onChoose(View view) {
+        chooseSubtitleFile(launcher, player);
+    }
+
+    static void chooseSubtitleFile(ActivityResultLauncher<Intent> launcher, PlayerManager player) {
         FileChooser.from(launcher).show(new String[]{MimeTypes.APPLICATION_SUBRIP, MimeTypes.TEXT_SSA, MimeTypes.TEXT_VTT, MimeTypes.APPLICATION_TTML, "audio/*", "text/*", "application/octet-stream"});
         player.pause();
     }
@@ -150,10 +155,15 @@ public final class TrackDialog extends BaseBottomSheetDialog implements TrackAda
     }
 
     private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
-        player.setSub(Sub.from(FileChooser.getPathFromUri(result.getData().getData())));
-        dismiss();
+        if (applySubtitleFile(result, player)) dismiss();
     });
+
+    static boolean applySubtitleFile(ActivityResult result, PlayerManager player) {
+        if (player == null || player.isReleased() || result.getResultCode() != Activity.RESULT_OK
+                || result.getData() == null || result.getData().getData() == null) return false;
+        player.setSub(Sub.from(FileChooser.getPathFromUri(result.getData().getData())));
+        return true;
+    }
 
     public interface Listener {
 

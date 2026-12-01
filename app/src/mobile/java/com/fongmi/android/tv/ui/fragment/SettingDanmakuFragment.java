@@ -38,6 +38,9 @@ public class SettingDanmakuFragment extends BaseFragment implements DanmakuListe
 
     @Override
     protected void initView() {
+        boolean embedded = getParentFragment() instanceof com.fongmi.android.tv.ui.dialog.MobileDanmakuDialog;
+        mBinding.toolbar.setVisibility(embedded ? View.GONE : View.VISIBLE);
+        mBinding.displaySettings.setVisibility(embedded ? View.GONE : View.VISIBLE);
         mBinding.danmakuApiText.setText(getApiStatus());
         updateAiStatus();
         mBinding.danmakuAutoText.setText(Setting.getSwitch(DanmakuSetting.isAuto()));
@@ -48,6 +51,7 @@ public class SettingDanmakuFragment extends BaseFragment implements DanmakuListe
 
     @Override
     protected void initEvent() {
+        mBinding.displaySettings.setOnClickListener(v -> com.fongmi.android.tv.ui.dialog.MobileDanmakuDialog.show(requireActivity()));
         mBinding.danmakuApi.setOnClickListener(this::onDanmakuApi);
         mBinding.danmakuAi.setOnClickListener(view -> new DanmakuAiDialog().show(getChildFragmentManager(), "danmaku_ai"));
         getChildFragmentManager().setFragmentResultListener(DanmakuAiDialog.RESULT, this, (key, result) -> updateAiStatus());
@@ -69,19 +73,22 @@ public class SettingDanmakuFragment extends BaseFragment implements DanmakuListe
 
     private void updateApiVisibility() {
         boolean load = DanmakuSetting.isLoad();
-        mBinding.danmakuApi.setVisibility(load ? View.VISIBLE : View.GONE);
+        mBinding.danmakuApi.setEnabled(load);
+        mBinding.danmakuApi.setAlpha(load ? 1f : 0.55f);
         updateAutoVisibility();
     }
 
     private void updateAutoVisibility() {
         boolean show = DanmakuSetting.isLoad() && !TextUtils.isEmpty(DanmakuSetting.getEffectiveApiUrl());
-        mBinding.danmakuAuto.setVisibility(show ? View.VISIBLE : View.GONE);
+        mBinding.danmakuAuto.setEnabled(show);
+        mBinding.danmakuAuto.setAlpha(show ? 1f : 0.55f);
         updateSpiderVisibility();
     }
 
     private void updateSpiderVisibility() {
         boolean show = DanmakuSetting.isLoad() && !TextUtils.isEmpty(DanmakuSetting.getEffectiveApiUrl()) && DanmakuSetting.isAuto();
-        mBinding.danmakuSpider.setVisibility(show ? View.VISIBLE : View.GONE);
+        mBinding.danmakuSpider.setEnabled(show);
+        mBinding.danmakuSpider.setAlpha(show ? 1f : 0.55f);
     }
 
     private void onDanmakuApi(View view) {

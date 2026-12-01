@@ -25,13 +25,23 @@ import java.util.function.LongConsumer;
 final class DanmakuSettingPanel {
 
     private final DialogDanmakuSettingBinding binding;
-    private final PlayerManager player;
+    private final Runnable applyChanges;
+    private final boolean showInactiveStyles;
+    private final IntConsumer bindExtras;
     private final boolean[] bound = new boolean[4];
     private int currentTab;
 
     DanmakuSettingPanel(DialogDanmakuSettingBinding binding, PlayerManager player) {
+        this(binding, false, tab -> {}, () -> {
+            if (player != null && !player.isReleased()) player.setDanmakuConfig(DanmakuSetting.getConfig());
+        });
+    }
+
+    DanmakuSettingPanel(DialogDanmakuSettingBinding binding, boolean showInactiveStyles, IntConsumer bindExtras, Runnable applyChanges) {
         this.binding = binding;
-        this.player = player;
+        this.applyChanges = applyChanges;
+        this.showInactiveStyles = showInactiveStyles;
+        this.bindExtras = bindExtras;
     }
 
     void bind() {
@@ -56,6 +66,7 @@ final class DanmakuSettingPanel {
         setupChip(appearance.colorChipGroup, DanmakuSetting.getColorMode(), this::colorChipForMode, this::colorModeForChip, this::onColorModeChanged);
         updateStyleSubSettings(DanmakuSetting.getStyleMode());
         updateColorOverrideHint(DanmakuSetting.getColorMode());
+        bindExtras.accept(0);
     }
 
     private void bindTiming() {
@@ -63,6 +74,7 @@ final class DanmakuSettingPanel {
         setupMs(timing.timeOffsetSlider, timing.timeOffsetValue, DanmakuSetting.getTimeOffsetMs(), DanmakuSetting::putTimeOffsetMs);
         setupMs(timing.durationSlider, timing.durationValue, DanmakuSetting.getDurationMs(), DanmakuSetting::putDurationMs);
         setupMs(timing.fixedDurationSlider, timing.fixedDurationValue, DanmakuSetting.getFixedDurationMs(), DanmakuSetting::putFixedDurationMs);
+        bindExtras.accept(1);
     }
 
     private void bindDensity() {
@@ -74,6 +86,7 @@ final class DanmakuSettingPanel {
         setupInt(density.maxScrollLinesSlider, density.maxScrollLinesValue, DanmakuSetting.getMaxScrollLines(), this::linesText, DanmakuSetting::putMaxScrollLines);
         setupInt(density.maxTopLinesSlider, density.maxTopLinesValue, DanmakuSetting.getMaxTopLines(), this::linesText, DanmakuSetting::putMaxTopLines);
         setupInt(density.maxBottomLinesSlider, density.maxBottomLinesValue, DanmakuSetting.getMaxBottomLines(), this::linesText, DanmakuSetting::putMaxBottomLines);
+        bindExtras.accept(2);
         updateDependentControls();
     }
 
@@ -157,7 +170,13 @@ final class DanmakuSettingPanel {
 
     private void applyVisible(boolean visible, View... views) {
         int visibility = visibleIf(visible);
-        for (View view : views) view.setVisibility(visibility);
+        for (View view : views) {
+            view.setVisibility(showInactiveStyles ? View.VISIBLE : visibility);
+            if (showInactiveStyles) {
+                view.setEnabled(visible);
+                view.setAlpha(visible ? 1f : 0.55f);
+            }
+        }
     }
 
     private void updateColorOverrideHint(int mode) {
@@ -187,7 +206,7 @@ final class DanmakuSettingPanel {
     }
 
     private void applyConfig() {
-        if (player != null) player.setDanmakuConfig(DanmakuSetting.getConfig());
+        applyChanges.run();
     }
 
     private int styleChipForMode(int mode) {
@@ -220,7 +239,7 @@ final class DanmakuSettingPanel {
         return DanmakuConfig.COLOR_MODE_DEFAULT;
     }
 
-    private void setupFloat(Slider slider, TextView label, float value, String format, FloatSetter setter) {
+    void setupFloat(Slider slider, TextView label, float value, String format, FloatSetter setter) {
         setupSlider(slider, label, value, sliderValue -> String.format(Locale.getDefault(), format, sliderValue), setter::set);
     }
 
@@ -236,6 +255,10 @@ final class DanmakuSettingPanel {
         // Math.clamp is unavailable on Android 9 vendor runtimes even when compiling against a
         // modern SDK.  This panel is opened directly from the player, so keep it API-28 safe.
         float clamped = Math.max(slider.getValueFrom(), Math.min(slider.getValueTo(), initial));
+        // Older preferences and fine time adjustments need not fall on this slider's grid.
+        float step = slider.getStepSize();
+        if (step > 0) clamped = slider.getValueFrom() + Math.round((clamped - slider.getValueFrom()) / step) * step;
+        clamped = Math.min(slider.getValueTo(), clamped);
         slider.clearOnChangeListeners();
         slider.setLabelFormatter(formatter::apply);
         slider.setValue(clamped);
@@ -258,7 +281,7 @@ final class DanmakuSettingPanel {
         });
     }
 
-    private void setupSwitch(CompoundButton button, boolean value, Consumer<Boolean> setter) {
+    void setupSwitch(CompoundButton button, boolean value, Consumer<Boolean> setter) {
         setupSwitch(button, value, setter, null);
     }
 
@@ -281,7 +304,7 @@ final class DanmakuSettingPanel {
     }
 
     @FunctionalInterface
-    private interface FloatSetter {
+    interface FloatSetter {
         void set(float value);
     }
 }

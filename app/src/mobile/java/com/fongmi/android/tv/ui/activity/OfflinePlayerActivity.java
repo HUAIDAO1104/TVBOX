@@ -37,7 +37,7 @@ import com.fongmi.android.tv.setting.DanmakuSetting;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import java.io.IOException;
 
-public final class OfflinePlayerActivity extends BaseActivity {
+public final class OfflinePlayerActivity extends BaseActivity implements com.fongmi.android.tv.ui.dialog.MobileDanmakuDialog.Host {
     private ActivityOfflinePlayerBinding binding;
     private OfflineStore store;
     private ExoPlayer player;
@@ -53,7 +53,10 @@ public final class OfflinePlayerActivity extends BaseActivity {
     @Override protected ViewBinding getBinding() { return binding = ActivityOfflinePlayerBinding.inflate(getLayoutInflater()); }
     @Override protected void initView(Bundle state) {
         id = getIntent().getStringExtra("id"); store = OfflineStore.get(this);
-        if (state != null) showDanmaku = state.getBoolean("danmaku", true);
+        showDanmaku = state == null ? DanmakuSetting.isShow() : state.getBoolean("danmaku", DanmakuSetting.isShow());
+        var subtitles = binding.player.getSubtitleView();
+        if (PlayerSetting.getSubtitlePosition() != 0) subtitles.setBottomPosition(PlayerSetting.getSubtitlePosition());
+        if (PlayerSetting.getSubtitleTextSize() != 0) subtitles.setFractionalTextSize(PlayerSetting.getSubtitleTextSize());
         try { OfflineMetadata.requireId(id); } catch (IllegalArgumentException e) { finish(); return; }
         sync = new DanmakuPlaybackSync(binding.player.getDanmakuView());
         binding.player.getDanmakuController().registerParser(FilteringBiliParser.INSTANCE);
@@ -75,16 +78,46 @@ public final class OfflinePlayerActivity extends BaseActivity {
             public void onScrubStop(androidx.media3.ui.TimeBar view,long position,boolean canceled){scrubPreview.hide();}
         });
         binding.preciseSeek.setOnClickListener(v->com.fongmi.android.tv.ui.dialog.PreciseSeekDialog.show(this,player));
-        binding.access.setOnClickListener(v->binding.danmaku.performLongClick());
-        binding.danmaku.setOnLongClickListener(v->{Download d=store.download(id);if(d!=null&&player!=null)accessDialog=com.fongmi.android.tv.ui.dialog.OfflineAccessDialog.show(this,player,binding.player,store,d,showDanmaku,value->{showDanmaku=value;binding.player.setDanmakuEnabled(value);binding.danmaku.setContentDescription(value?"弹幕已开启":"弹幕已关闭");binding.danmaku.setIconResource(value?com.fongmi.android.tv.R.drawable.ic_control_danmaku_on:com.fongmi.android.tv.R.drawable.ic_control_danmaku_off);});return true;});
+        binding.access.setOnClickListener(v -> {
+            if (player != null) accessDialog = com.fongmi.android.tv.ui.dialog.OfflineSubtitleDialog.show(this, player, binding.player);
+        });
+        binding.danmakuSettings.setOnClickListener(v -> showDanmakuDisplay());
+        binding.danmaku.setOnLongClickListener(v -> { showDanmakuDisplay(); return true; });
         binding.danmaku.setOnClickListener(v -> {
-            showDanmaku = !showDanmaku; binding.player.setDanmakuEnabled(showDanmaku);
+            showDanmaku = !showDanmaku; DanmakuSetting.putShow(showDanmaku); binding.player.setDanmakuEnabled(showDanmaku);
             binding.danmaku.setContentDescription(showDanmaku ? "弹幕已开启" : "弹幕已关闭");
             binding.danmaku.setIconResource(showDanmaku ? com.fongmi.android.tv.R.drawable.ic_control_danmaku_on : com.fongmi.android.tv.R.drawable.ic_control_danmaku_off); if (sync != null) sync.sync();
         });
         binding.player.setControllerVisibilityListener((androidx.media3.ui.PlayerView.ControllerVisibilityListener) visibility -> binding.quickControls.setVisibility(visibility));
         binding.rotate.setOnClickListener(v -> setRequestedOrientation(getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE));
     }
+    @Override public void showDanmakuDisplay() {
+        com.fongmi.android.tv.ui.dialog.MobileDanmakuDialog.show(this);
+    }
+
+    @Override public void applyDanmakuDisplay() {
+        binding.player.setDanmakuConfig(DanmakuSetting.getConfig());
+    }
+
+    public String localDanmakuStatus() {
+        return store.danmaku(id).isFile() ? "当前使用已保存的本地 XML" : "本集还没有本地弹幕";
+    }
+
+    public void importLocalDanmaku(Uri uri, Runnable refresh) {
+        store.importDanmaku(id, uri, error -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (error != null) {
+                android.widget.Toast.makeText(this, error, android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (player != null) {
+                binding.player.setDanmakuSource(null);
+                binding.player.setDanmakuSource(Uri.fromFile(store.danmaku(id)));
+            }
+            refresh.run();
+        });
+    }
+
     @Override protected void onStart() {
         super.onStart();
         if (isFinishing()) return;

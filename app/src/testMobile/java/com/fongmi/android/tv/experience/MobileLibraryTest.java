@@ -8,7 +8,7 @@ import com.fongmi.android.tv.model.SearchSnapshot;
 import com.fongmi.android.tv.watch.WatchlistStore;
 import com.fongmi.android.tv.player.preview.PreviewDataSource;
 import com.fongmi.android.tv.ui.dialog.PreciseSeekDialog;
-import com.fongmi.android.tv.ui.dialog.PlaybackAccessDialog;
+import com.fongmi.android.tv.ui.dialog.MobileDanmakuDialog;
 import com.fongmi.android.tv.player.danmaku.DanmakuStatus;
 import com.fongmi.android.tv.offline.OfflineMetadata;
 import org.junit.*;
@@ -63,7 +63,7 @@ public class MobileLibraryTest {
     @Test public void corruptStoredWatchlistDoesNotCrash(){context.getSharedPreferences("mobile-watchlist-v1",0).edit().putString("entries","[{\"id\":null}]").commit();assertTrue(WatchlistStore.get(context).followed().isEmpty());}
     @Test public void oldDownloadMetadataHasSafeGroupingFallback(){OfflineMetadata m=OfflineMetadata.decode("{\"title\":\"旅途\",\"episode\":\"1\"}".getBytes());assertEquals("legacy:旅途",m.groupKey());assertEquals("",m.poster);m.showId="source-id";assertEquals("source-id",OfflineMetadata.decode(m.encode()).groupKey());}
     @Test public void preciseSeekParsesHoursAndRejectsInvalidOrPastEnd(){assertEquals(3723000,PreciseSeekDialog.parse("1:02:03",4000000));assertEquals(123000,PreciseSeekDialog.parse("02:03",200000));for(String value:List.of("1:60","-1","1:2:3:4","999999999999","abc","100:00"))assertThrows(IllegalArgumentException.class,()->PreciseSeekDialog.parse(value,300000));}
-    @Test public void missingDanmakuExplainsFailureRatherThanPretendingReady(){assertTrue(PlaybackAccessDialog.statusText(DanmakuStatus.failed(DanmakuStatus.Failure.NO_MATCH)).contains("核对"));assertTrue(PlaybackAccessDialog.statusText(DanmakuStatus.failed(DanmakuStatus.Failure.EMPTY_DOCUMENT)).contains("空弹幕"));assertTrue(PlaybackAccessDialog.statusText(DanmakuStatus.ready(12)).contains("12"));}
+    @Test public void missingDanmakuExplainsFailureRatherThanPretendingReady(){assertTrue(MobileDanmakuDialog.statusText(DanmakuStatus.failed(DanmakuStatus.Failure.NO_MATCH)).contains("核对"));assertTrue(MobileDanmakuDialog.statusText(DanmakuStatus.failed(DanmakuStatus.Failure.EMPTY_DOCUMENT)).contains("空弹幕"));assertTrue(MobileDanmakuDialog.statusText(DanmakuStatus.ready(12)).contains("12"));}
     @Test public void previewRequiresRangeAndPreservesHeaders()throws Exception{
         try(MockWebServer server=new MockWebServer()){
             server.enqueue(new MockResponse().setResponseCode(206).setHeader("Content-Range","bytes 131072-131075/131076").setBody("test"));server.start();

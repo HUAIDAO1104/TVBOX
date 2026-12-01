@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.media3.common.MediaItem;
 import com.fongmi.android.tv.R;
+import com.fongmi.android.tv.setting.DanmakuSetting;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.ui.activity.*;
@@ -119,7 +120,7 @@ public class MobileExperienceTest {
         screenshot("playback-settings");
         activity.onActivity(a->{for(androidx.fragment.app.Fragment f:a.getSupportFragmentManager().getFragments())if(f instanceof ControlDialog)((ControlDialog)f).dismiss();});
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-        activity.onActivity(a->a.playbackBinding().control.download.performClick());
+        activity.onActivity(a->a.playbackBinding().detailDownload.performClick());
         waitFor(()->onMain(()->ref.get().getSupportFragmentManager().findFragmentByTag("offline_batch")!=null),5000);
         screenshot("batch-picker");
         activity.onActivity(a->{androidx.fragment.app.Fragment f=a.getSupportFragmentManager().findFragmentByTag("offline_batch");assertNotNull(f);f.requireView().findViewById(R.id.next).performClick();assertTrue(f.requireView().findViewById(R.id.download).isEnabled());((OfflineBatchDialog)f).dismiss();});
@@ -129,7 +130,7 @@ public class MobileExperienceTest {
         if(root!=null)for(android.view.accessibility.AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText("Got it"))node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
         activity.onActivity(a->{if(a.playbackBinding().control.getRoot().getVisibility()!=View.VISIBLE)a.onSingleTap();});screenshot("player-landscape");
     }
-    @Test public void realScrubPreviewAndUnifiedCaptionPanelWork()throws Exception{
+    @Test public void realScrubPreviewAndSubtitleControlsWork()throws Exception{
         Intent intent=new Intent(context,VideoActivity.class).putExtra("key","mobile-ui-fixture").putExtra("id","mobile-ui-fixture").putExtra("name","星河旅途");
         ActivityScenario<VideoActivity> activity=ActivityScenario.launch(intent);screen=activity;AtomicReference<VideoActivity> ref=new AtomicReference<>();activity.onActivity(ref::set);
         waitFor(()->onMain(()->{
@@ -142,11 +143,119 @@ public class MobileExperienceTest {
         waitFor(()->onMain(()->ref.get().playbackBinding().control.previewImage.getDrawable()!=null),12000);screenshot("scrub-real-frame");
         activity.onActivity(a->{a.onSeekEnd(2000);assertEquals(View.GONE,a.playbackBinding().control.scrubPreview.getVisibility());PreciseSeekDialog.show(a,a.playbackPlayer().getPlayer());});
         screenshot("precise-seek");InstrumentationRegistry.getInstrumentation().getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);Thread.sleep(300);
-        activity.onActivity(PlaybackAccessDialog::show);
-        waitFor(()->onMain(()->ref.get().getSupportFragmentManager().findFragmentByTag("playback-access")!=null&&ref.get().getSupportFragmentManager().findFragmentByTag("playback-access").getView()!=null),5000);
-        activity.onActivity(a->{View panel=a.getSupportFragmentManager().findFragmentByTag("playback-access").requireView();assertTrue(((android.widget.TextView)panel.findViewById(R.id.subtitleStatus)).getText().toString().contains("未检测到"));assertTrue(panel.findViewById(R.id.subtitleChoose).isEnabled());});
-        screenshot("subtitles-and-danmaku");
+        activity.onActivity(a -> { if (!a.playbackBinding().control.getRoot().isShown()) a.onSingleTap(); a.playbackBinding().control.subtitles.performClick(); });
+        waitFor(()->onMain(()->ref.get().getSupportFragmentManager().findFragmentByTag("mobile-subtitles")!=null&&ref.get().getSupportFragmentManager().findFragmentByTag("mobile-subtitles").getView()!=null),5000);
+        activity.onActivity(a->{View panel=a.getSupportFragmentManager().findFragmentByTag("mobile-subtitles").requireView();assertTrue(((android.widget.TextView)panel.findViewById(R.id.subtitleStatus)).getText().toString().contains("未检测到"));assertFalse(panel.findViewById(R.id.subtitleChoose).isShown());assertTrue(panel.findViewById(R.id.subtitleImport).isShown());});
+        screenshot("subtitles");
+        File local = new File(context.getCacheDir(), "player-subtitles.vtt");
+        try (FileOutputStream out = new FileOutputStream(local)) {
+            out.write("WEBVTT\n\n00:00:00.000 --> 00:00:07.000\n本地字幕测试\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        float originalSize = com.fongmi.android.tv.setting.PlayerSetting.getSubtitleTextSize();
+        float originalPosition = com.fongmi.android.tv.setting.PlayerSetting.getSubtitlePosition();
+        try {
+            activity.onActivity(a -> a.playbackPlayer().setSub(com.fongmi.android.tv.bean.Sub.from(android.net.Uri.fromFile(local).toString())));
+            waitFor(() -> onMain(() -> ref.get().getSupportFragmentManager().findFragmentByTag("mobile-subtitles")
+                    .requireView().findViewById(R.id.subtitleChoose).isShown()), 15000);
+            activity.onActivity(a -> {
+                View panel = a.getSupportFragmentManager().findFragmentByTag("mobile-subtitles").requireView();
+                var subtitles = a.playbackBinding().player.getSubtitleView();
+                float before = subtitles.getTextSize();
+                panel.findViewById(R.id.larger).performClick();
+                assertTrue(subtitles.getTextSize() > before);
+                assertEquals(subtitles.getTextSize(), com.fongmi.android.tv.setting.PlayerSetting.getSubtitleTextSize(), 0.0001f);
+                if (a.playbackPlayer().getPlayer().isCommandAvailable(androidx.media3.common.Player.COMMAND_SET_TEXT_OFFSET)) {
+                    panel.findViewById(R.id.subtitleReset).performClick();
+                    panel.findViewById(R.id.subtitleLater).performClick();
+                    assertEquals(500, a.playbackPlayer().getTextOffsetMs());
+                } else assertFalse(panel.findViewById(R.id.subtitleLater).isShown());
+            });
+            screenshot("subtitles-with-track");
+        } finally {
+            com.fongmi.android.tv.setting.PlayerSetting.putSubtitleTextSize(originalSize);
+            com.fongmi.android.tv.setting.PlayerSetting.putSubtitlePosition(originalPosition);
+        }
     }
+    @Test public void danmakuControlsApplyToRendererAndSurviveReopening() throws Exception {
+        var activity = ActivityScenario.<VideoActivity>launch(new Intent(context, VideoActivity.class)
+                .putExtra("key", "mobile-ui-fixture").putExtra("id", "mobile-ui-fixture").putExtra("name", "星河旅途"));
+        screen = activity;
+        AtomicReference<VideoActivity> ref = new AtomicReference<>();
+        activity.onActivity(ref::set);
+        waitFor(() -> onMain(() -> ref.get().playbackPlayer() != null && ref.get().playbackPlayer().getDuration() > 0), 30000);
+        long previousOffset = DanmakuSetting.getTimeOffsetMs();
+        int previousFont = DanmakuSetting.getFontFamily();
+        float previousSpeedFactor = DanmakuSetting.getScrollSpeed();
+        long previousScrollDuration = DanmakuSetting.getDurationMs();
+        long previousFixedDuration = DanmakuSetting.getFixedDurationMs();
+        boolean previousOverlap = DanmakuSetting.allowTopOverlap();
+        try {
+            activity.onActivity(a -> {
+                DanmakuSetting.putTimeOffsetMs(500);
+                if (!a.playbackBinding().control.getRoot().isShown()) a.onSingleTap();
+                assertTrue(a.playbackBinding().control.danmakuSettings.isShown());
+                a.playbackBinding().control.danmakuSettings.performClick();
+                a.getSupportFragmentManager().executePendingTransactions();
+                View sheet = a.getSupportFragmentManager().findFragmentByTag("mobile-danmaku").requireView();
+                var renderer = a.playbackBinding().player.getDanmakuView();
+                assertTrue(sheet.findViewById(R.id.shadowRadiusSlider).isShown());
+                sheet.findViewById(R.id.fontMono).performClick();
+                assertEquals(android.graphics.Typeface.MONOSPACE, renderer.getConfig().typeface);
+                sheet.findViewById(R.id.tabTiming).performClick();
+                sheet.findViewById(R.id.offsetLater).performClick();
+                assertEquals(1000, renderer.getConfig().timeOffsetMs);
+                sheet.findViewById(R.id.offsetEarlier).performClick();
+                assertEquals(500, renderer.getConfig().timeOffsetMs);
+                sheet.findViewById(R.id.tabDensity).performClick();
+                sheet.findViewById(R.id.overlapTop).performClick();
+                assertEquals(!previousOverlap, renderer.getConfig().allowTopOverlap);
+                sheet.findViewById(R.id.tabDisplay).performClick();
+                assertTrue(sheet.findViewById(R.id.showSpecialSwitch).isShown());
+                sheet.findViewById(R.id.tabSource).performClick();
+                assertTrue(sheet.findViewById(R.id.matchEpisode).isShown());
+                assertTrue(sheet.findViewById(R.id.danmakuApi).isShown());
+                ((androidx.fragment.app.DialogFragment)a.getSupportFragmentManager().findFragmentByTag("mobile-danmaku")).dismissNow();
+                a.playbackBinding().control.fullscreen.performClick();
+            });
+            waitFor(() -> onMain(() -> ref.get().getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE), 10000);
+            activity.onActivity(a -> {
+                if (!a.playbackBinding().control.getRoot().isShown()) a.onSingleTap();
+                a.playbackBinding().control.danmakuSettings.performClick();
+                a.getSupportFragmentManager().executePendingTransactions();
+                View sheet = a.getSupportFragmentManager().findFragmentByTag("mobile-danmaku").requireView();
+                sheet.findViewById(R.id.tabTiming).performClick();
+                var speed = (com.google.android.material.slider.Slider)sheet.findViewById(R.id.scrollSpeedSlider);
+                assertTrue(speed.isShown());
+                float initialSpeed = speed.getValue();
+                speed.requestFocus();
+                int direction = initialSpeed >= speed.getValueTo() ? android.view.KeyEvent.KEYCODE_DPAD_LEFT : android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+                speed.onKeyDown(direction, new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, direction));
+                speed.onKeyUp(direction, new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, direction));
+                assertNotEquals(initialSpeed, speed.getValue(), 0.001f);
+                assertEquals(speed.getValue(), a.playbackBinding().player.getDanmakuView().getConfig().scrollSpeedFactor, 0.001f);
+                assertEquals(500f, ((com.google.android.material.slider.Slider)sheet.findViewById(R.id.timeOffsetSlider)).getValue(), 0f);
+                sheet.findViewById(R.id.reset).performClick();
+                assertEquals(0, a.playbackBinding().player.getDanmakuView().getConfig().timeOffsetMs);
+            });
+            activity.onActivity(a -> {
+                View sheet = a.getSupportFragmentManager().findFragmentByTag("mobile-danmaku").requireView();
+                sheet.<androidx.core.widget.NestedScrollView>findViewById(R.id.settingsScroll).fullScroll(View.FOCUS_DOWN);
+            });
+            waitFor(() -> onMain(() -> {
+                View sheet = ref.get().getSupportFragmentManager().findFragmentByTag("mobile-danmaku").requireView();
+                return sheet.findViewById(R.id.scrollSpeedSlider).getGlobalVisibleRect(new android.graphics.Rect());
+            }), 4000);
+            screenshot("danmaku-timing-landscape");
+        } finally {
+            DanmakuSetting.putTimeOffsetMs(previousOffset);
+            DanmakuSetting.putTopOverlap(previousOverlap);
+            DanmakuSetting.putFontFamily(previousFont);
+            DanmakuSetting.putScrollSpeed(previousSpeedFactor);
+            DanmakuSetting.putDurationMs(previousScrollDuration);
+            DanmakuSetting.putFixedDurationMs(previousFixedDuration);
+        }
+    }
+
     @Test public void watchlistPersistsWatchedEpisodesAndShowsNewEpisodes()throws Exception{
         var watch=com.fongmi.android.tv.watch.WatchlistStore.get(context);String id=com.fongmi.android.tv.watch.WatchlistStore.id(VodConfig.getCid(),"mobile-ui-fixture","watch-fixture");
         var vod=new com.fongmi.android.tv.bean.Vod();vod.setName("星河旅途");vod.setFlags(new ArrayList<>(List.of(com.fongmi.android.tv.bean.Flag.create("高清线路","第1集$https://example.invalid/1#第2集$https://example.invalid/2"))));
@@ -195,7 +304,35 @@ public class MobileExperienceTest {
         waitFor(()->onMain(()->{androidx.media3.ui.PlayerView view=ref.get().findViewById(R.id.player);return view.getPlayer()!=null&&view.getPlayer().getDuration()>0;}),20000);
         activity.onActivity(a->{try{androidx.media3.ui.PlayerView view=a.findViewById(R.id.player);view.getPlayer().pause();view.showController();var method=OfflinePlayerActivity.class.getDeclaredMethod("preview",long.class);method.setAccessible(true);method.invoke(a,2000L);}catch(Exception e){throw new AssertionError(e);}});
         waitFor(()->onMain(()->((android.widget.ImageView)ref.get().findViewById(R.id.previewImage)).getDrawable()!=null),10000);screenshot("offline-cached-preview");
-        activity.onActivity(a->a.findViewById(R.id.access).performClick());Thread.sleep(300);screenshot("offline-subtitles-and-danmaku");
+        long saved = DanmakuSetting.getTimeOffsetMs();
+        try {
+            activity.onActivity(a -> {
+                a.findViewById(R.id.danmakuSettings).performClick();
+                a.getSupportFragmentManager().executePendingTransactions();
+                var sheet = (androidx.fragment.app.DialogFragment)a.getSupportFragmentManager().findFragmentByTag("mobile-danmaku");
+                sheet.requireView().findViewById(R.id.tabTiming).performClick();
+                sheet.requireView().findViewById(R.id.offsetZero).performClick();
+                sheet.requireView().findViewById(R.id.offsetLater).performClick();
+                androidx.media3.ui.PlayerView playerView = a.findViewById(R.id.player);
+                assertEquals(500, playerView.getDanmakuView().getConfig().timeOffsetMs);
+                sheet.requireView().findViewById(R.id.tabSource).performClick();
+                assertFalse(sheet.requireView().findViewById(R.id.matchEpisode).isShown());
+                assertTrue(sheet.requireView().findViewById(R.id.sourceChoose).isShown());
+                sheet.dismissNow();
+                a.findViewById(R.id.access).performClick();
+            });
+            screenshot("offline-subtitles");
+            File xml = new File(context.getCacheDir(), "offline-danmaku-test.xml");
+            try (FileOutputStream out = new FileOutputStream(xml)) {
+                out.write("<i><d p=\"0.5,1,25,16777215,0,0,u,1\">离线测试</d></i>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            java.util.concurrent.CountDownLatch imported = new java.util.concurrent.CountDownLatch(1);
+            activity.onActivity(a -> a.importLocalDanmaku(android.net.Uri.fromFile(xml), imported::countDown));
+            assertTrue(imported.await(5, TimeUnit.SECONDS));
+            assertTrue(store.danmaku(id).isFile());
+        } finally {
+            DanmakuSetting.putTimeOffsetMs(saved);
+        }
     }
     @Test public void batchServiceResolvesAndDownloadsEpisodesOnAndroid() throws Exception {
         ActivityScenario<OfflineDownloadsActivity> activity=ActivityScenario.launch(OfflineDownloadsActivity.class);screen=activity;
@@ -211,6 +348,32 @@ public class MobileExperienceTest {
         assertTrue(onMain(()->OfflineBatchQueue.get(context).jobs().isEmpty()));
         screenshot("batch-downloads-completed");
     }
+    @Test public void globalDanmakuSettingsExposeEveryGroupWithoutPlaying() throws Exception {
+        var activity = ActivityScenario.launch(HomeActivity.class);
+        screen = activity;
+        AtomicReference<HomeActivity> ref = new AtomicReference<>();
+        activity.onActivity(a -> { ref.set(a); a.change(1); });
+        waitFor(() -> onMain(() -> ref.get().findViewById(R.id.danmaku) != null), 8000);
+        activity.onActivity(a -> a.findViewById(R.id.danmaku).performClick());
+        waitFor(() -> onMain(() -> ref.get().findViewById(R.id.displaySettings) != null
+                && ref.get().findViewById(R.id.displaySettings).isShown()), 8000);
+        activity.onActivity(a -> {
+            a.findViewById(R.id.displaySettings).performClick();
+            a.getSupportFragmentManager().executePendingTransactions();
+            View sheet = a.getSupportFragmentManager().findFragmentByTag("mobile-danmaku").requireView();
+            assertTrue(sheet.findViewById(R.id.textSizeSlider).isShown());
+        });
+        screenshot("danmaku-appearance");
+        activity.onActivity(a -> {
+            var sheet = a.getSupportFragmentManager().findFragmentByTag("mobile-danmaku").requireView();
+            sheet.findViewById(R.id.tabSource).performClick();
+            assertTrue(sheet.findViewById(R.id.danmakuLoad).isShown());
+            assertTrue(sheet.findViewById(R.id.danmakuAi).isShown());
+            assertFalse(sheet.findViewById(R.id.matchEpisode).isShown());
+        });
+        screenshot("danmaku-sources");
+    }
+
     @Test public void globalPlaybackSettingsHaveGroupedChoices()throws Exception{
         ActivityScenario<HomeActivity> activity=ActivityScenario.launch(HomeActivity.class);screen=activity;Thread.sleep(1200);
         activity.onActivity(a->{a.change(1);a.change(2);});Thread.sleep(1500);screenshot("global-playback-settings");

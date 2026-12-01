@@ -84,7 +84,6 @@ import com.fongmi.android.tv.ui.dialog.InfoDialog;
 import com.fongmi.android.tv.ui.dialog.ParseDialog;
 import com.fongmi.android.tv.ui.dialog.PlayerEngineDialog;
 import com.fongmi.android.tv.ui.dialog.ReceiveDialog;
-import com.fongmi.android.tv.ui.dialog.SubtitleDialog;
 import com.fongmi.android.tv.ui.dialog.TrackDialog;
 import com.fongmi.android.tv.playback.PlaybackAction;
 import com.fongmi.android.tv.playback.PlaybackOrientation;
@@ -113,7 +112,7 @@ import java.io.File;
 import java.util.List;
 import java.util.Objects;
 
-public class VideoActivity extends PlaybackActivity implements Clock.Callback, CustomKeyDown.Listener, TrackDialog.Listener, ControlDialog.Listener, ControlDialog.Host, com.fongmi.android.tv.ui.dialog.OfflineBatchDialog.Host, ParseDialog.Listener, VodPlaybackHost, FlagAdapter.OnClickListener, EpisodeAdapter.OnClickListener, EpisodeListDialog.Listener, QualityAdapter.OnClickListener, QuickAdapter.OnClickListener, CastDialog.Listener, CastDialog.Host, InfoDialog.Listener {
+public class VideoActivity extends PlaybackActivity implements Clock.Callback, CustomKeyDown.Listener, TrackDialog.Listener, ControlDialog.Listener, ControlDialog.Host, com.fongmi.android.tv.ui.dialog.MobileDanmakuDialog.Host, com.fongmi.android.tv.ui.dialog.OfflineBatchDialog.Host, ParseDialog.Listener, VodPlaybackHost, FlagAdapter.OnClickListener, EpisodeAdapter.OnClickListener, EpisodeListDialog.Listener, QualityAdapter.OnClickListener, QuickAdapter.OnClickListener, CastDialog.Listener, CastDialog.Host, InfoDialog.Listener {
 
     private ActivityVideoBinding mBinding;
     private ViewGroup.LayoutParams mFrameParams;
@@ -354,9 +353,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mBinding.detailKeep.setOnClickListener(v -> { if (mHistory != null) onKeep(); });
         mBinding.lineToggle.setOnClickListener(v -> setLinesExpanded(mBinding.flag.getVisibility() != View.VISIBLE));
         mBinding.detailSource.setOnClickListener(v -> { if (mVod != null && mHistory != null) onChange(); });
-        mBinding.previousEpisode.setOnClickListener(v -> checkPrev());
-        mBinding.currentEpisode.setOnClickListener(v -> onEpisodes());
-        mBinding.nextEpisode.setOnClickListener(v -> checkNext());
         mBinding.more.setOnClickListener(view -> onMore());
         mBinding.actor.setOnClickListener(view -> onActor());
         mBinding.content.setOnClickListener(view -> onContent());
@@ -375,12 +371,14 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mBinding.control.title.setOnLongClickListener(view -> onChange());
         mBinding.control.right.lock.setOnClickListener(view -> onLock());
         mBinding.control.right.rotate.setOnClickListener(view -> onRotate());
-        mBinding.control.danmaku.setOnClickListener(view -> { if (player().haveDanmaku()) onDanmakuShow(); else onDanmaku(); });
+        mBinding.control.danmakuSettings.setOnClickListener(v -> onDanmaku());
+        mBinding.control.subtitles.setOnClickListener(v -> openSubtitles());
+        mBinding.control.danmaku.setOnClickListener(view -> onDanmakuShow());
         mBinding.control.danmaku.setOnLongClickListener(view -> { onDanmaku(); return true; });
         mBinding.control.action.text.setOnClickListener(this::onTrack);
         mBinding.control.action.audio.setOnClickListener(this::onTrack);
         mBinding.control.action.video.setOnClickListener(this::onTrack);
-        mBinding.control.action.scale.setOnClickListener(view -> onSetting());
+        mBinding.control.action.scale.setOnClickListener(view -> onScale());
         mBinding.control.action.speed.setOnClickListener(view -> onSetting());
         mBinding.control.action.reset.setOnClickListener(view -> onReset());
         mBinding.control.action.replay.setOnClickListener(view -> onReplay());
@@ -701,7 +699,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
 
     @Override
     public void renderEpisodeSelection(Episode item) {
-        updateEpisodeShortcuts();
+        updateEpisodeNavigation();
         androidx.fragment.app.Fragment picker = getSupportFragmentManager().findFragmentByTag("episode_picker");
         if (picker instanceof EpisodeListDialog episodes) episodes.refreshCurrentEpisode();
         notifyItemChanged(mBinding.episode, mEpisodeAdapter);
@@ -927,7 +925,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     }
 
     private void setEpisodeAdapter(List<Episode> items) {
-        mBinding.control.action.episodes.setVisibility(items.size() < 2 ? View.GONE : View.VISIBLE);
+        mBinding.control.action.episodes.setVisibility(isFullscreen() && items.size() > 1 ? View.VISIBLE : View.GONE);
         mBinding.control.next.setVisibility(items.size() < 2 ? View.GONE : View.VISIBLE);
         mBinding.control.prev.setVisibility(items.size() < 2 ? View.GONE : View.VISIBLE);
         mBinding.reverse.setVisibility(View.GONE);
@@ -935,22 +933,19 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mBinding.more.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
         mBinding.more.setText("全部 " + items.size() + " 集");
         mEpisodeAdapter.addAll(items);
-        updateEpisodeShortcuts();
+        updateEpisodeNavigation();
     }
 
-    private void updateEpisodeShortcuts() {
+    private void updateEpisodeNavigation() {
         int size = mEpisodeAdapter.getItemCount();
-        mBinding.episodeShortcuts.setVisibility(size > 1 ? View.VISIBLE : View.GONE);
+
         if (size < 2) return;
         int index = mEpisodeAdapter.getPosition();
         boolean backwards = mHistory != null && mHistory.isRevPlay() != mHistory.isRevSort();
         boolean previous = backwards ? index < size - 1 : index > 0;
         boolean next = backwards ? index > 0 : index < size - 1;
-        mBinding.previousEpisode.setEnabled(previous);
-        mBinding.nextEpisode.setEnabled(next);
         mBinding.control.prev.setEnabled(previous);
         mBinding.control.next.setEnabled(next);
-        mBinding.currentEpisode.setText(mEpisodeAdapter.getActivated().getName());
     }
 
     private void setQualityVisible(boolean visible) {
@@ -1096,7 +1091,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     }
 
     private void onTrack(View view) {
-        if (Integer.parseInt(view.getTag().toString()) == C.TRACK_TYPE_TEXT) com.fongmi.android.tv.ui.dialog.PlaybackAccessDialog.show(this);
+        if (Integer.parseInt(view.getTag().toString()) == C.TRACK_TYPE_TEXT) openSubtitles();
         else TrackDialog.create().type(Integer.parseInt(view.getTag().toString())).player(player()).show(this);
         hideControl();
     }
@@ -1111,8 +1106,22 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         hideControl();
     }
 
+    private void openSubtitles() {
+        com.fongmi.android.tv.ui.dialog.MobileSubtitleDialog.show(this);
+        hideControl();
+    }
+
+    @Override public void applyDanmakuDisplay() {
+        PlayerManager playback = playbackPlayer();
+        if (playback != null && !playback.isReleased()) playback.setDanmakuConfig(DanmakuSetting.getConfig());
+    }
+
+    @Override public void showDanmakuDisplay() {
+        onDanmaku();
+    }
+
     private void onDanmaku() {
-        com.fongmi.android.tv.ui.dialog.PlaybackAccessDialog.show(this);
+        com.fongmi.android.tv.ui.dialog.MobileDanmakuDialog.show(this);
         hideControl();
     }
 
@@ -1347,12 +1356,13 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
         mBinding.control.right.rotate.setVisibility(isFullscreen() && !isLock() ? View.VISIBLE : View.GONE);
         mBinding.control.keep.setVisibility(View.GONE);
         mBinding.control.action.getRoot().setVisibility(isLock() ? View.GONE : View.VISIBLE);
+        mBinding.control.action.episodes.setVisibility(isFullscreen() && mEpisodeAdapter.getItemCount() > 1 ? View.VISIBLE : View.GONE);
         mBinding.control.action.scale.setVisibility(isFullscreen() ? View.VISIBLE : View.GONE);
-        mBinding.control.download.setVisibility(isLock() || mHistory == null ? View.GONE : View.VISIBLE);
+        mBinding.control.download.setVisibility(isFullscreen() && !isLock() && mHistory != null ? View.VISIBLE : View.GONE);
         mBinding.control.fullscreen.setContentDescription(isFullscreen() ? "退出全屏" : "全屏播放");
         mBinding.control.right.lock.setVisibility(isFullscreen() ? View.VISIBLE : View.GONE);
         mBinding.control.action.parse.setVisibility(isUseParse() ? View.VISIBLE : View.GONE);
-        mBinding.control.info.setVisibility(player().isEmpty() || !isFullscreen() ? View.GONE : View.VISIBLE);
+        mBinding.control.info.setVisibility(View.GONE);
         mBinding.control.cast.setVisibility(!player().isEmpty() ? View.VISIBLE : View.GONE);
         mBinding.control.center.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
@@ -1443,6 +1453,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     }
 
     private void checkDanmakuImg() {
+        mBinding.control.danmaku.setContentDescription(DanmakuSetting.isShow() ? "关闭弹幕" : "开启弹幕");
         mBinding.control.danmaku.setImageResource(DanmakuSetting.isShow() ? R.drawable.ic_control_danmaku_on : R.drawable.ic_control_danmaku_off);
     }
 
@@ -1589,8 +1600,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
 
     @Override
     public void onSubtitleClick() {
-        SubtitleDialog.create().view(mBinding.player.getSubtitleView()).player(player()).show(this);
-        hideControl();
+        openSubtitles();
     }
 
     @Override

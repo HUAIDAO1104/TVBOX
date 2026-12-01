@@ -642,7 +642,8 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
 
     private void showDanmakuStatus(DanmakuStatus status) {
         App.removeCallbacks(hideDanmakuStatus);
-        if (status == null || status.stage() == DanmakuStatus.Stage.HIDDEN) {
+        if (status == null || status.stage() == DanmakuStatus.Stage.HIDDEN
+                || (playbackStatusView() != null && status.failure() == DanmakuStatus.Failure.DISABLED)) {
             if (danmakuStatusView != null) danmakuStatusView.setVisibility(View.GONE);
             return;
         }

@@ -128,6 +128,7 @@ public class ControlDialog extends MobileSheetDialog implements ParseAdapter.OnC
         binding.timer.setSelected(Timer.get().isRunning());
         setMediaOptionVisible();
         setTrackVisible();
+        showSection(binding.sections.getSelectedTabPosition());
         setScaleText();
         setPlayer();
         setParse();
@@ -137,17 +138,17 @@ public class ControlDialog extends MobileSheetDialog implements ParseAdapter.OnC
     protected void initEvent() {
         if (player == null || history == null) return;
         binding.close.setOnClickListener(v -> dismiss());
+        binding.sections.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) { showSection(tab.getPosition()); }
+            @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
+            @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
+        });
         binding.skipSegments.setOnClickListener(v -> {
             if (requireActivity() instanceof Host host) host.showSkipSegments();
             dismiss();
         });
         binding.preciseSeek.setOnClickListener(v->{PreciseSeekDialog.show(requireActivity(),player.getPlayer());dismiss();});
         binding.mediaInfo.setOnClickListener(v -> dismiss(parent.control.info));
-        binding.advancedToggle.setOnClickListener(v -> {
-            boolean expanded = binding.advanced.getVisibility() != View.VISIBLE;
-            binding.advanced.setVisibility(expanded ? View.VISIBLE : View.GONE);
-            binding.advancedToggle.setText(expanded ? "收起高级选项" : "更多播放设置");
-        });
         binding.resetSkip.setOnClickListener(v -> {
             parent.control.action.opening.performLongClick(); parent.control.action.ending.performLongClick();
             binding.opening.setText("片头 · " + parent.control.action.opening.getText()); binding.ending.setText("片尾 · " + parent.control.action.ending.getText());
@@ -161,9 +162,9 @@ public class ControlDialog extends MobileSheetDialog implements ParseAdapter.OnC
         binding.audio.setOnClickListener(v -> dismiss(parent.control.action.audio));
         binding.video.setOnClickListener(v -> dismiss(parent.control.action.video));
         binding.player.setOnClickListener(v -> dismiss(parent.control.action.player));
-        binding.danmaku.setOnClickListener(v -> dismiss(parent.control.action.danmaku));
         binding.edition.setOnClickListener(v -> dismiss(parent.control.action.edition));
         binding.chapter.setOnClickListener(v -> dismiss(parent.control.action.chapter));
+        binding.danmakuSettings.setOnClickListener(v -> dismiss(parent.control.danmakuSettings));
         binding.repeat.setOnClickListener(v -> active(binding.repeat, parent.control.action.repeat));
         binding.decode.setOnClickListener(v -> click(binding.decode, parent.control.action.decode));
         binding.ending.setOnClickListener(v -> click(binding.ending, parent.control.action.ending));
@@ -171,6 +172,28 @@ public class ControlDialog extends MobileSheetDialog implements ParseAdapter.OnC
         binding.player.setOnLongClickListener(v -> longClick(binding.player, parent.control.action.player));
         binding.ending.setOnLongClickListener(v -> longClick(binding.ending, parent.control.action.ending));
         binding.opening.setOnLongClickListener(v -> longClick(binding.opening, parent.control.action.opening));
+    }
+
+    private void showSection(int section) {
+        int common = section == 0 ? View.VISIBLE : View.GONE;
+        binding.speedGroup.setVisibility(common);
+        binding.scaleGroup.setVisibility(common);
+        binding.preferencesGroup.setVisibility(common);
+        binding.tracksCard.setVisibility(section == 1 ? View.VISIBLE : View.GONE);
+        int tools = section == 2 ? View.VISIBLE : View.GONE;
+        binding.skipSegments.setVisibility(tools);
+        binding.advanced.setVisibility(tools);
+        binding.sectionScroll.scrollTo(0, 0);
+    }
+
+    @Override public void onSaveInstanceState(@NonNull android.os.Bundle state) {
+        super.onSaveInstanceState(state);
+        if (binding != null) state.putInt("section", binding.sections.getSelectedTabPosition());
+    }
+
+    @Override public void onViewStateRestored(@Nullable android.os.Bundle state) {
+        super.onViewStateRestored(state);
+        if (state != null) binding.sections.selectTab(binding.sections.getTabAt(state.getInt("section", 0)));
     }
 
     private void onTimer(View view) {
@@ -244,8 +267,6 @@ public class ControlDialog extends MobileSheetDialog implements ParseAdapter.OnC
         updateSpeed(player.getSpeed());
         binding.player.setText(parent.control.action.player.getText());
         binding.decode.setVisibility(parent.control.action.decode.getVisibility());
-        binding.danmaku.setVisibility(View.VISIBLE);
-        binding.danmaku.setText("字幕与弹幕");
     }
 
     public void setParseVisible(boolean visible) {
@@ -254,11 +275,12 @@ public class ControlDialog extends MobileSheetDialog implements ParseAdapter.OnC
     }
 
     public void setTrackVisible() {
-        binding.text.setVisibility(parent.control.action.text.getVisibility());
+        binding.text.setVisibility(View.VISIBLE);
+        binding.text.setText("字幕设置");
         binding.audio.setVisibility(parent.control.action.audio.getVisibility());
         binding.video.setVisibility(parent.control.action.video.getVisibility());
         binding.track.setVisibility(binding.text.getVisibility() == View.GONE && binding.audio.getVisibility() == View.GONE && binding.video.getVisibility() == View.GONE ? View.GONE : View.VISIBLE);
-        binding.tracksCard.setVisibility(binding.track.getVisibility());
+        binding.tracksCard.setVisibility(binding.sections.getSelectedTabPosition() == 1 ? View.VISIBLE : View.GONE);
     }
 
     public void setMediaOptionVisible() {

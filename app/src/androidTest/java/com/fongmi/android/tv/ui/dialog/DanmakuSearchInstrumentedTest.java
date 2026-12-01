@@ -429,7 +429,10 @@ public class DanmakuSearchInstrumentedTest {
         });
         main(() -> {
             var window = dialog[0].requireDialog();
-            assertEquals("qwen3.5-flash", ((android.widget.EditText) window.findViewById(R.id.model)).getText().toString());
+            var recommended = com.fongmi.android.tv.playback.vod.DanmakuAiModels.model(
+                    com.fongmi.android.tv.playback.vod.DanmakuAiModels.DEFAULT);
+            assertEquals(recommended.label() + dialog[0].getString(R.string.danmaku_ai_recommended),
+                    ((android.widget.EditText) window.findViewById(R.id.model)).getText().toString());
             assertNotNull(window.findViewById(R.id.key));
             window.findViewById(R.id.key).requestFocus();
         });

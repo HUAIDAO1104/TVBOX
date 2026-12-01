@@ -48,7 +48,15 @@ public final class DanmakuSettingDialog {
         return this;
     }
 
+    public interface DisplayHost {
+        void showDanmakuDisplay();
+    }
+
     public void show(FragmentActivity activity) {
+        if (!searchInitially && activity instanceof DisplayHost host) {
+            host.showDanmakuDisplay();
+            return;
+        }
         FragmentManager manager = activity.getSupportFragmentManager();
         if (activity.isFinishing() || activity.isDestroyed() || manager.isStateSaved()) return;
         for (Fragment fragment : manager.getFragments()) if (fragment instanceof BottomSheet || fragment instanceof SideSheet) return;
@@ -123,6 +131,10 @@ public final class DanmakuSettingDialog {
         }
 
         private void showSettings() {
+            if (searchInitially && getActivity() instanceof DisplayHost) {
+                dismiss();
+                return;
+            }
             if (searchPanel != null) searchPanel.hide();
             binding.searchDivider.setVisibility(View.GONE);
             binding.settingsPane.setVisibility(View.VISIBLE);
@@ -179,7 +191,9 @@ public final class DanmakuSettingDialog {
 
         @Override
         protected int getWidth() {
-            return Math.round(ResUtil.getScreenWidth() * SIDE_SHEET_WIDTH_RATIO);
+            int width = ResUtil.getScreenWidth();
+            if (!Util.isLeanback()) return Math.min(width, ResUtil.dp2px(480));
+            return Math.round(width * SIDE_SHEET_WIDTH_RATIO);
         }
 
         @Override
@@ -219,6 +233,10 @@ public final class DanmakuSettingDialog {
         }
 
         private void showSettings() {
+            if (searchInitially && getActivity() instanceof DisplayHost) {
+                dismiss();
+                return;
+            }
             if (searchPanel != null) searchPanel.hide();
             binding.searchDivider.setVisibility(View.GONE);
             binding.settingsPane.setVisibility(View.VISIBLE);

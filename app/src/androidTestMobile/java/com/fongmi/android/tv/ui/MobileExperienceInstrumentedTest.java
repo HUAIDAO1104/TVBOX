@@ -306,12 +306,13 @@ public class MobileExperienceInstrumentedTest {
         });
         await(() -> { boolean[] selected = {false}; onActivity(value, a -> selected[0] = a.getEpisodePickerFlags().get(0).getEpisodes().stream().anyMatch(e -> e.isSelected() && e.getName().contains("111"))); return selected[0]; });
         onActivity(value, a -> {
-            assertTrue(a.findViewById(R.id.previousEpisode).isShown());
-            a.findViewById(R.id.previousEpisode).performClick();
-            assertTrue(((TextView) a.findViewById(R.id.currentEpisode)).getText().toString().contains("110"));
-            a.findViewById(R.id.nextEpisode).performClick();
-            assertTrue(((TextView) a.findViewById(R.id.currentEpisode)).getText().toString().contains("111"));
-            a.findViewById(R.id.currentEpisode).performClick();
+            if (!a.playbackBinding().control.getRoot().isShown()) a.onSingleTap();
+            assertTrue(a.playbackBinding().control.prev.isShown());
+            a.playbackBinding().control.prev.performClick();
+            assertTrue(a.getEpisodePickerFlags().get(0).getEpisodes().stream().anyMatch(e -> e.isSelected() && e.getName().contains("110")));
+            a.playbackBinding().control.next.performClick();
+            assertTrue(a.getEpisodePickerFlags().get(0).getEpisodes().stream().anyMatch(e -> e.isSelected() && e.getName().contains("111")));
+            a.findViewById(R.id.more).performClick();
         });
         SystemClock.sleep(250);
         onActivity(value, a -> {
@@ -533,7 +534,9 @@ public class MobileExperienceInstrumentedTest {
         screenshot("playback-settings");
         onActivity(value, a -> {
             Fragment dialog = a.getSupportFragmentManager().getFragments().stream().filter(f -> f instanceof com.fongmi.android.tv.ui.dialog.ControlDialog).findFirst().orElseThrow();
-            View sheet = dialog.requireView(); sheet.findViewById(R.id.advancedToggle).performClick();
+            View sheet = dialog.requireView();
+            TabLayout sections = sheet.findViewById(R.id.sections);
+            sections.selectTab(sections.getTabAt(2));
             assertEquals(View.VISIBLE, sheet.findViewById(R.id.advanced).getVisibility());
             sheet.findViewById(R.id.resetSkip).performClick();
             assertEquals(0, a.playbackHistory().getOpening()); assertEquals(0, a.playbackHistory().getEnding());

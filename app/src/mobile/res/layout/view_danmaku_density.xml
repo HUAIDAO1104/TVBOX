@@ -246,4 +246,11 @@
         android:valueTo="10"
         app:tickVisible="false" />
 
+    <LinearLayout android:id="@+id/mobileExtras" android:paddingHorizontal="24dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="允许同类型弹幕重叠" android:textColor="@color/mobile_text" android:textSize="15sp" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/overlapScroll" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="滚动弹幕" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/overlapTop" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="顶部弹幕" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/overlapBottom" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="底部弹幕" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/overlapReverse" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="逆向弹幕" />
+    </LinearLayout>
 </androidx.appcompat.widget.LinearLayoutCompat>
